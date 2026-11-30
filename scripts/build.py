@@ -185,6 +185,29 @@ def main():
             pri = "0.3"
         urls.append((loc, pri))
 
+    # ★2026-11-30 — **빌더가 모르는 쪽**이 사이트맵에서 통째로 빠지는 것을 막는다.
+    #   매거진 글 10편(beginner-mistakes·tax-guide·glossary…)은 content.py 를 거치지 않고
+    #   HTML 로 직접 올라왔다. 그대로 빌드하면 사이트맵 41 → 34 로 줄어
+    #   **멀쩡히 있는 글 10편이 구글에서 사라진다.**
+    #   ⇒ 디스크에 있는 index.html 중 빌더가 안 만든 것을 찾아 사이트맵에 넣는다.
+    known = {u for u, _ in urls}
+    extra = []
+    for base, dirs, files in os.walk(ROOT):
+        if "index.html" not in files:
+            continue
+        rel = os.path.relpath(base, ROOT).replace(os.sep, "/")
+        if rel == ".":
+            continue
+        if rel.startswith((".git", "scripts", "docs", "functions", "assets", "promo")):
+            continue
+        loc = "/" + rel.strip("/") + "/"
+        if loc not in known:
+            extra.append((loc, "0.7"))
+    if extra:
+        print("  (빌더 밖 쪽 %d개를 사이트맵에 넣는다: %s)"
+              % (len(extra), ", ".join(l for l, _ in sorted(extra))))
+        urls += sorted(extra)
+
     build_sitemap(urls)
     build_rss()
     build_robots()

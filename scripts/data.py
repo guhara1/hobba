@@ -67,7 +67,15 @@ TRUST_SOURCES = [
 #   오른쪽 광고 메뉴: 광고안내 / 광고문의(버튼)
 # ─────────────────────────────────────────────────────────────
 NAV_MAIN = [
-    {"label": "채용정보", "href": "/jobs/", "short": "채용"},
+    # ★2026-11-30 사장님 「호빠구인·호스트바 구인·아빠방 선수 모집을 메인키워드로」
+    #   검색어마다 받는 쪽을 따로 두고, 메뉴에서 바로 갈 수 있게 한다.
+    #   (지금은 홈과 /jobs/ 가 같은 말을 해서 서로 깎고 있었다)
+    {"label": "채용정보", "href": "/jobs/", "short": "채용", "children": [
+        {"label": "호빠구인 공고 보는 법", "href": "/jobs/"},
+        {"label": "호스트바 구인", "href": "/hostbar/"},
+        {"label": "선수 구인·선수알바", "href": "/seonsu/"},
+        {"label": "아빠방 선수 모집", "href": "/appabang/"},
+    ]},
     {"label": "매거진", "href": "/magazine/", "short": "매거진", "children": [
         {"label": "선수 입문 가이드", "href": "/magazine/getting-started/"},
         {"label": "지원·면접 가이드", "href": "/magazine/interview-guide/"},

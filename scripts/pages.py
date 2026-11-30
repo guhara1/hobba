@@ -1,5 +1,8 @@
 # -*- coding: utf-8 -*-
 """페이지 빌더: 각 함수는 (path, html)를 반환."""
+import io
+import os
+import re
 from data import (COMPANY, HOME_ADS, JOBS_FAQ, AD_PRODUCTS, AD_FAQ, AD_INQUIRY_TEL,
                   AGE_NOTICE, EDITORIAL, TRUST_SOURCES, LAST_UPDATED)
 from content import MAGAZINE, SAFETY, SAFETY_SOURCES, NOTICES, SUPPORT_FAQ, POLICIES
@@ -140,8 +143,8 @@ def home():
 
     body = (
         _hero("HOBBA CLUB",
-              '안전하게 시작하는 <span class="gradtext">호빠·호스트바 선수 채용</span>',
-              "호빠클럽은 만 19세 이상 호빠·호스트바 선수(남성 호스트) 채용정보 플랫폼입니다. 호빠알바 구인구직, 운영·편집팀이 직접 검수한 선수 모집 공고와 안전 가이드로 더 안심하고 일자리를 찾으세요.",
+              '<span class="gradtext">호빠알바</span> 구인구직 — 호빠·호스트바 선수 모집',
+              "호빠클럽은 만 19세 이상 호빠·호스트바 선수(남성 호스트) 구인구직 안내입니다. 호빠알바를 처음 알아보는 분도 갈래와 조건을 견주어 볼 수 있도록, 운영·편집팀이 검수한 공고 기준과 안전 가이드를 함께 싣습니다.",
               '<a class="btn btn-gold" href="/jobs/">채용정보 보기</a>'
               '<a class="btn btn-ghost" href="/safety/">안전센터 둘러보기</a>',
               byline=_byline()) +
@@ -165,8 +168,8 @@ def home():
           {"@type": "CollectionPage", "name": C["name"], "url": C["url"] + "/"},
           faq_ld(SUPPORT_FAQ[:5])]
     return "/index.html", page(
-        f'{C["name"]} | 호빠·호스트바 선수 채용 (호빠알바 구인구직)',
-        '만 19세 이상 호빠·호스트바 선수(남성 호스트) 채용정보. 검수된 공고와 안전 가이드를 제공하는 호빠알바 구인구직.',
+        '호빠알바 구인구직 — 호빠·호스트바 선수 모집 | 호빠클럽',
+        '호빠알바를 찾는 분을 위한 호빠·호스트바 선수(남성 호스트) 구인구직 안내입니다. 서울·경기·대구·경북·부산·대전 등 지역을 가리지 않고, 호빠 구인 공고에서 무엇을 먼저 확인해야 하는지 만 19세 이상 기준으로 정리했습니다.',
         "/", body, jsonld=ld, verification=True, modified=LAST_UPDATED)
 
 
@@ -210,8 +213,8 @@ def jobs():
         '</article>')
 
     body = (
-        _hero("채용정보", "호빠·호스트바 선수 채용",
-              "검수 정책에 따라 게재되는 호빠·호스트바 선수(남성 호스트) 채용정보입니다. 호빠알바 구인구직, 지원 전 알아둘 점을 정리했습니다.",
+        _hero("채용정보", "호빠구인·구직 공고 — 호빠 선수 모집",
+              "호빠구인 공고를 지원 전에 어떻게 읽어야 하는지 정리했습니다. 호빠 구인구직은 매장마다 보장급·TC·정산 주기가 달라, 공고에 적힌 말과 면접에서 들은 말이 같은지 맞춰 보셔야 합니다.",
               '<a class="btn btn-gold" href="/advertising/contact/">매장 광고 문의</a>'
               '<a class="btn btn-ghost" href="/magazine/interview-guide/">지원·면접 가이드</a>',
               byline=_byline()) +
@@ -219,14 +222,14 @@ def jobs():
         _faq_section(JOBS_FAQ) +
         f'<section class="wrap" style="padding-top:0">{_author_box()}</section>'
     )
-    ld = [webpage_ld("/jobs/", "호빠·호스트바 선수 채용", "호빠·호스트바 선수 채용정보와 지원 가이드",
+    ld = [webpage_ld("/jobs/", "호빠구인·구직 공고", "호빠구인 공고 읽는 법과 지원 가이드",
                      modified=LAST_UPDATED),
           breadcrumb([("홈", "/"), ("채용정보", "/jobs/")]),
           {"@type": "CollectionPage", "name": "채용정보", "url": C["url"] + "/jobs/"},
           faq_ld(JOBS_FAQ)]
     return "/jobs/index.html", page(
-        "호빠·호스트바 선수 채용 — 호빠알바 구인구직 | 호빠클럽",
-        "호빠·호스트바 선수(남성 호스트) 채용정보. 공고 읽는 법, 수입 구조, 안전하게 지원하는 법을 안내하는 호빠알바 구인구직. 만 19세 이상 대상.",
+        "호빠구인 구직 공고 — 호빠 선수 모집 보는 법 | 호빠클럽",
+        "호빠구인 공고를 읽는 법을 정리했습니다. 호빠 구인구직에서 보장급과 TC가 어떻게 다른지, 정산 주기와 근무 조건을 어디까지 물어야 하는지, 지역을 가리지 않고 공통으로 확인할 것을 만 19세 이상 기준으로 안내합니다.",
         "/jobs/", body, jsonld=ld, modified=LAST_UPDATED)
 
 
@@ -332,11 +335,45 @@ def _article_pages(store, base, label, ld_breadcrumb_label):
     return out
 
 
+def _disk_magazine():
+    """★2026-11-30 — content.py 를 거치지 않고 **HTML 로 직접 올라온 매거진 글**을 찾는다.
+
+    실측: 저장소에 매거진 글이 22편인데 허브가 거는 것은 12편뿐이었다.
+    나머지 10편(tax-guide·glossary·faq-naewbie…)은 **들어오는 링크가 0~2개**이고
+    `faq-newbie` 는 **0개**였다 — 구글이 「알려지지 않은 URL」로 두는 것이 당연하다.
+    제목·설명은 지어내지 않고 **그 파일의 <title>·description 에서 읽어 온다.**
+    """
+    import glob
+    base = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "magazine")
+    out = []
+    for d in sorted(glob.glob(os.path.join(base, "*", "index.html"))):
+        slug = os.path.basename(os.path.dirname(d))
+        if slug in MAGAZINE:
+            continue
+        try:
+            h = io.open(d, encoding="utf-8").read(4000)
+        except Exception:
+            continue
+        mt = re.search(r"<title>([^<]*)</title>", h)
+        md = re.search(r'name="description" content="([^"]*)"', h)
+        if not mt:
+            continue
+        title = mt.group(1).split(" | ")[0].split(" — ")[0].strip()
+        desc = (md.group(1) if md else "")[:120]
+        out.append((slug, title, desc))
+    return out
+
+
 def magazine_hub():
     cards = "".join(
         f'<a class="card" href="/magazine/{s}/" style="display:block"><span class="tag">{a["tag"]}</span>'
         f'<h3 style="margin:12px 0 8px">{a["title"]}</h3><p style="font-size:13.5px">{a["desc"]}</p></a>'
         for s, a in MAGAZINE.items())
+    # 빌더 밖에서 올라온 글도 허브에 싣는다 — 안 실으면 고아가 된다
+    cards += "".join(
+        f'<a class="card" href="/magazine/{s}/" style="display:block"><span class="tag">매거진</span>'
+        f'<h3 style="margin:12px 0 8px">{ti}</h3><p style="font-size:13.5px">{de}</p></a>'
+        for s, ti, de in _disk_magazine())
     body = (_hero("매거진", "호빠·호스트바 선수, 제대로 알고 시작하기",
                   "입문부터 면접·수입·후기까지. 호빠알바(호스트바) 선수에게 필요한 실용 정보를 정리한 호빠클럽 매거진입니다.") +
             f'<section class="wrap" style="padding-top:0"><div class="grid g2">{cards}</div></section>')
@@ -748,10 +785,161 @@ def not_found():
         "/404.html", body)
 
 
+# ─────────────────────────────────────────────────────────────
+# ★2026-11-30 사장님 「호빠·호빠구인·호빠알바·호빠 구인구직·호스트바 구인·아빠방 선수 모집을
+#   메인키워드로 만들고 구글 1위를 노려라」
+#
+# 왜 쪽을 따로 두는가 — 실측(180일 서치콘솔):
+#   「호스트바 구인」 15노출 25.0위 · 「아빠방 선수 모집」 7노출 13.3위 ·
+#   「선수 구인」 24 · 「선수알바」 25 — **받는 쪽이 전부 홈 하나**였다.
+#   한 쪽이 여러 검색어를 물면 어느 것도 주어가 되지 못한다(럭스알바에서 같은 일을 겪었다).
+#   ⇒ 검색어 묶음마다 **쪽 하나**. 서로 다른 각도로 써서 제 살을 깎지 않게 한다.
+#
+# ★지어내지 않는다 — 금액·개수·겪은 이야기·후기 없음. 확인할 것만 적는다.
+_KW_LANDINGS = [
+    dict(
+        path="/hostbar/",
+        kicker="호스트바 구인",
+        h1="호스트바 구인 — 호빠와 같은 자리인가",
+        sub="공고에 「호스트바」라고 적힌 자리와 「호빠」라고 적힌 자리가 무엇이 같고 무엇이 다른지, "
+            "호스트바 구인 공고를 볼 때 먼저 확인할 것을 정리했습니다.",
+        title="호스트바 구인 — 호스트바 알바 공고 보는 법 | 호빠클럽",
+        desc="호스트바 구인 공고를 볼 때 확인할 것을 정리했습니다. 호스트바 알바와 호빠알바가 같은 자리를 "
+             "가리키는 경우가 많지만 매장마다 근무 형태와 정산 기준이 달라, 공고에 적힌 말과 면접에서 들은 "
+             "말이 같은지 맞춰 보셔야 합니다. 만 19세 이상 대상입니다.",
+        ld_name="호스트바 구인",
+        ld_desc="호스트바 구인 공고 읽는 법과 확인할 조건",
+        paras=[
+            "공고에 「호스트바」라고 적혀 있기도 하고 「호빠」라고 적혀 있기도 합니다. "
+            "같은 자리를 다르게 부르는 경우가 많지만, <strong>말이 같다고 조건까지 같지는 않습니다</strong>. "
+            "매장마다 출근 형태·정산 기준·근무 시간이 다르므로, 이름보다 공고에 적힌 조건을 먼저 보셔야 합니다.",
+            "호스트바 구인 공고에서 가장 먼저 갈리는 것은 <strong>출근 형태</strong>입니다. "
+            "정해진 시각에 출근하는 곳과, 예약이 있을 때 나가는 곳이 섞여 있습니다. "
+            "앞의 경우에는 손님이 없는 시간도 매장에 있어야 하므로, 그 시간이 정산에 들어가는지를 물어 두셔야 합니다.",
+            "두 번째는 <strong>정산 기준</strong>입니다. 보장급으로 정하는 곳, 테이블 단위로 정하는 곳, "
+            "둘을 섞는 곳이 있습니다. 섞는 경우에는 보장되는 부분이 어떤 조건에서 보장되는지를 확인하십시오. "
+            "「보장」이라는 말이 조건부인 경우가 많습니다.",
+        ],
+        checks=[("01", "출근 형태", "정해진 시각 출근인지, 예약이 있을 때 나가는지 확인합니다."),
+                ("02", "정산 기준", "보장급인지 테이블 단위인지, 섞는다면 어떤 조건인지 확인합니다."),
+                ("03", "대기 시간", "손님을 기다리는 시간이 정산에 들어가는지 묻습니다."),
+                ("04", "공제 항목", "급여에서 빠지는 것이 있는지, 무엇인지 확인합니다."),
+                ("05", "계약", "근로조건을 서면으로 남기는지 확인합니다.")],
+        links=[("호빠구인 공고 보는 법", "/jobs/"),
+               ("선수 구인·선수알바가 가리키는 자리", "/seonsu/"),
+               ("지원·면접 가이드", "/magazine/interview-guide/"),
+               ("수입·정산 정보", "/magazine/work-conditions/"),
+               ("안전한 면접 체크", "/safety/interview-safety/")],
+    ),
+    dict(
+        path="/seonsu/",
+        kicker="선수 구인",
+        h1="선수 구인·선수알바 — 무엇을 하는 자리인가",
+        sub="공고에 「선수」라고 적힌 자리가 실제로 무엇을 하는 자리인지, "
+            "선수 구인·선수알바 공고를 볼 때 확인할 것을 정리했습니다.",
+        title="선수 구인·선수알바 — 하는 일과 지원 전 확인 | 호빠클럽",
+        desc="선수 구인·선수알바 공고가 가리키는 자리와 하는 일을 정리했습니다. 신입과 경력에 따라 매장이 "
+             "요구하는 것이 달라지므로, 교육 기간이 있는지와 그 기간의 조건을 먼저 확인하셔야 합니다. "
+             "만 19세 이상 대상입니다.",
+        ld_name="선수 구인·선수알바",
+        ld_desc="선수 구인·선수알바가 가리키는 자리와 확인할 조건",
+        paras=[
+            "공고에서 「선수」는 매장을 찾은 손님을 맞아 응대하는 사람을 가리키는 말로 쓰입니다. "
+            "같은 말이라도 매장 형태에 따라 하는 일의 범위가 다르므로, "
+            "<strong>공고에 일의 성격이 구체적으로 적혀 있는지</strong>를 먼저 보셔야 합니다. "
+            "설명을 피하는 공고는 한 번 더 따져 보시는 편이 안전합니다.",
+            "신입을 받는 곳에는 <strong>교육 기간</strong>을 두는 경우가 있습니다. "
+            "그 기간에도 급여가 나오는지, 나온다면 어떤 기준인지를 면접에서 확인해 두십시오. "
+            "교육이라는 이름으로 조건이 달라지는 경우가 있습니다.",
+            "경력으로 지원하실 때는 <strong>무엇을 경력으로 치는지</strong>가 매장마다 다릅니다. "
+            "근무한 기간을 보는 곳과 단골 관리를 보는 곳이 있으니, "
+            "지원 전에 어떤 기준으로 조건이 정해지는지를 물어 두시면 견주기가 쉬워집니다.",
+        ],
+        checks=[("01", "일의 성격", "무슨 일을 하는지 구체적으로 적혀 있는지 봅니다."),
+                ("02", "교육 기간", "교육 기간이 있는지, 그 기간의 조건은 무엇인지 확인합니다."),
+                ("03", "경력 기준", "무엇을 경력으로 보는지 묻습니다."),
+                ("04", "정산 주기", "언제, 어떤 방식으로 정산하는지 확인합니다."),
+                ("05", "근무 시간", "출퇴근 시각과 휴게를 따져 봅니다.")],
+        links=[("호빠구인 공고 보는 법", "/jobs/"),
+               ("호스트바 구인 공고 보는 법", "/hostbar/"),
+               ("선수 입문 가이드", "/magazine/getting-started/"),
+               ("용어 사전", "/magazine/glossary/"),
+               ("안전한 구직 — 사기 거르는 기준", "/magazine/safe-job-search/")],
+    ),
+    dict(
+        path="/appabang/",
+        kicker="아빠방 선수 모집",
+        h1="아빠방 선수 모집 — 공고를 볼 때 확인할 것",
+        sub="「아빠방」이라고 적힌 선수 모집 공고를 볼 때, 다른 갈래와 무엇이 다른지 "
+            "어디까지 물어야 하는지를 정리했습니다.",
+        title="아빠방 선수 모집 — 아빠방 알바 공고 확인할 것 | 호빠클럽",
+        desc="아빠방 선수 모집 공고를 볼 때 확인할 것을 정리했습니다. 아빠방 알바는 매장마다 손님층과 "
+             "운영 방식이 달라 공고에 적힌 근무 형태와 정산 기준을 먼저 보셔야 합니다. "
+             "불법을 암시하거나 요구하는 자리는 받아들이지 않는 것이 맞습니다. 만 19세 이상 대상입니다.",
+        ld_name="아빠방 선수 모집",
+        ld_desc="아빠방 선수 모집 공고에서 확인할 조건",
+        paras=[
+            "「아빠방」이라고 적힌 공고는 매장마다 가리키는 바가 달라, "
+            "<strong>같은 말로 올라온 공고끼리도 조건이 크게 다릅니다</strong>. "
+            "그래서 이름보다 공고에 적힌 근무 형태와 정산 기준을 먼저 읽으셔야 합니다.",
+            "물어야 할 것은 다른 갈래와 같습니다 — 무슨 일을 하는지, 몇 시부터 몇 시까지인지, "
+            "무엇을 기준으로 정산하는지, 빠지는 비용이 있는지. "
+            "<strong>답을 문자나 메신저로 받아 두시면</strong> 나중에 확인할 수 있습니다.",
+            "일의 범위를 설명하지 않거나, 면접 전에 보증금·선불금을 요구하거나, "
+            "매장이 아닌 곳에서 만나자고 하는 연락은 한 번 더 따져 보셔야 합니다. "
+            "국내에서 성매매는 불법이며, 이를 암시하거나 요구하는 자리는 "
+            "어떤 조건이 붙더라도 받아들이지 않는 것이 맞습니다.",
+        ],
+        checks=[("01", "일의 범위", "무엇을 하는 자리인지 공고에 적혀 있는지 봅니다."),
+                ("02", "근무 시간", "몇 시부터 몇 시까지인지 확인합니다."),
+                ("03", "정산 기준", "무엇을 기준으로 얼마를 정산하는지 묻습니다."),
+                ("04", "공제 항목", "빠지는 비용이 있는지 확인합니다."),
+                ("05", "기록", "답을 문자·메신저로 받아 둡니다.")],
+        links=[("호빠구인 공고 보는 법", "/jobs/"),
+               ("선수 구인·선수알바가 가리키는 자리", "/seonsu/"),
+               ("불법 요구 대처", "/safety/illegal-demands/"),
+               ("허위공고 신고", "/safety/report-fake/"),
+               ("안전한 구직 — 사기 거르는 기준", "/magazine/safe-job-search/")],
+    ),
+]
+
+
+def keyword_landings():
+    """메인키워드별 전용 쪽 — 검색어 묶음 하나에 쪽 하나."""
+    out = []
+    for d in _KW_LANDINGS:
+        chk = "".join(_note(int(n), ti, [de]) for n, ti, de in d["checks"])
+        prose = "".join(f"<p>{x}</p>" for x in d["paras"])
+        rel = "".join(
+            f'<li style="margin:8px 0"><a href="{u}" style="color:var(--g1)">{n}</a></li>'
+            for n, u in d["links"])
+        body = (
+            _hero(d["kicker"], d["h1"], d["sub"],
+                  '<a class="btn btn-gold" href="/jobs/">호빠구인 공고 보는 법</a>'
+                  '<a class="btn btn-ghost" href="/safety/">안전센터 둘러보기</a>',
+                  byline=_byline()) +
+            f'<article class="wrap" style="max-width:840px;padding-top:0">'
+            f'<div class="prose">{prose}</div>'
+            f'<h2 style="margin:30px 0 18px;font-size:22px">지원 전에 이 다섯 가지를 확인하세요</h2>'
+            f'{chk}'
+            f'<h2 style="margin:30px 0 14px;font-size:22px">함께 보면 좋은 안내</h2>'
+            f'<ul style="list-style:none;padding:0">{rel}</ul>'
+            f'<div class="notice-box" style="margin-top:24px">{AGE_NOTICE}</div>'
+            f'</article>'
+            f'<section class="wrap" style="padding-top:0">{_author_box()}</section>'
+        )
+        ld = [webpage_ld(d["path"], d["ld_name"], d["ld_desc"], modified=LAST_UPDATED),
+              breadcrumb([("홈", "/"), ("채용정보", "/jobs/"), (d["kicker"], d["path"])])]
+        out.append((d["path"] + "index.html", page(d["title"], d["desc"], d["path"],
+                                                   body, jsonld=ld, modified=LAST_UPDATED)))
+    return out
+
+
 def all_pages():
     pages = [home(), jobs(), magazine_hub(), safety_hub(), support_hub(),
              notice_page(), faq_page(), support_contact(), about_page(),
              advertising(), advertising_contact(), not_found()]
+    pages += keyword_landings()
     pages += policy_pages()
     pages += promo_pages()
     pages += _article_pages(MAGAZINE, "/magazine/", "매거진", "매거진")
